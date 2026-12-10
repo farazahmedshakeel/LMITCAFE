@@ -10,7 +10,9 @@ export function loadState() {
 }
 
 export function saveState(s) {
-  try { localStorage.setItem(KEY, JSON.stringify(s)); return true; } catch { return false; }
+  const text = JSON.stringify(s);
+  if (window.LMITCloud) window.LMITCloud.keep(KEY, text);
+  try { localStorage.setItem(KEY, text); return true; } catch { return false; }
 }
 
 function db() {
@@ -33,8 +35,20 @@ async function tx(mode, fn) {
 }
 
 export const uploadsAll = () => tx("readonly", (s) => s.getAll());
-export const uploadPut = (u) => tx("readwrite", (s) => s.put(u));
-export const uploadDelete = (id) => tx("readwrite", (s) => s.delete(id));
+
+/* A picture is written here first and then, when the account is reachable,
+   copied there too, so a cleared browser can bring it back. */
+export async function uploadPut(u, sync = true) {
+  const out = await tx("readwrite", (s) => s.put(u));
+  if (sync && window.LMITCloud) window.LMITCloud.keepPicture(u);
+  return out;
+}
+
+export async function uploadDelete(id, sync = true) {
+  const out = await tx("readwrite", (s) => s.delete(id));
+  if (sync && window.LMITCloud) window.LMITCloud.dropPicture(id);
+  return out;
+}
 
 /* Read a picked file, keep its transparency, and cap the long side so the
    browser storage stays small. SVG files are kept as they are. */

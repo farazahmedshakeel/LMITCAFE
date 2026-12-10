@@ -1090,6 +1090,7 @@ function saveEdits(immediate = false) {
     } catch (e) {
       /* storage blocked: keep the session copy only */
     }
+    if (window.LMITCloud) window.LMITCloud.keep(STORE_KEY, snap);
     syncHistoryButtons();
   };
   if (immediate) record();
@@ -1130,6 +1131,7 @@ function stepHistory(dir) {
   history.busy = false;
   try {
     localStorage.setItem(STORE_KEY, history.last);
+    if (window.LMITCloud) window.LMITCloud.keep(STORE_KEY, history.last);
   } catch (e) {
     /* storage blocked */
   }
@@ -1184,11 +1186,13 @@ function readMine() {
   }
 }
 function writeMine() {
+  const text = JSON.stringify(mine);
   try {
-    localStorage.setItem(MINE_KEY, JSON.stringify(mine));
+    localStorage.setItem(MINE_KEY, text);
   } catch (e) {
     /* storage blocked: the list lasts for the session */
   }
+  if (window.LMITCloud) window.LMITCloud.keep(MINE_KEY, text);
 }
 function currentLook() {
   const keys = [...Object.keys(BASE_LOOK), "preset", "paper", "lang", "numbers", "hotMode",
@@ -1962,6 +1966,16 @@ async function bootSheet() {
   ORIGINAL_CATS = CATEGORIES.map((c) => ({ ...c, items: c.items.map((it) => ({ ...it })) }));
   Object.assign(ORIGINAL_BRAND, BRAND);
 
+  /* Work kept in the owner's account is read back before the page is drawn, so
+     a browser with nothing stored opens on the last page that was saved. */
+  const kept = window.LMITCloud ? window.LMITCloud.ready : null;
+  if (kept) {
+    try {
+      await kept;
+    } catch (e) {
+      /* the browser copy is enough */
+    }
+  }
   const restored = loadEdits();
   syncFeatureFields();
   renderCatsEditor();
@@ -1973,12 +1987,25 @@ async function bootSheet() {
   syncUI();
   syncHistoryButtons();
   if (restored) toast("Your last design and edits are back. Reset in Content returns to the live catalog.");
+  const fromAccount = window.LMITCloud ? window.LMITCloud.restored() : [];
+  if (!restored && fromAccount.length) toast(`Your saved pages came back from your account: ${fromAccount.join(", ")}.`);
+  const cloudNote = byId("cloudNote");
+  if (cloudNote && window.LMITCloud) {
+    const kept = window.LMITCloud.state();
+    cloudNote.hidden = false;
+    cloudNote.textContent = kept.reachable
+      ? "Templates, heritage designs and pictures are also kept in your account, so they come back if this browser is cleared or you open the studio on another device."
+      : "Your work is kept in this browser. The account copy could not be reached just now; it is written as soon as the studio connects again.";
+  }
 }
 
 bootSheet();
 
 /* A typeface that arrives after the first layout changes how much fits on a
    page, so the sheet is laid out again once the new fonts are in. */
+/* Leaving the studio: write the last change to the account straight away. */
+window.addEventListener("pagehide", () => { if (window.LMITCloud) window.LMITCloud.flush(); });
+
 if (document.fonts && document.fonts.addEventListener) {
   let fontTimer = null;
   document.fonts.addEventListener("loadingdone", () => {

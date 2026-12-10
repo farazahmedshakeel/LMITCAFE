@@ -314,6 +314,33 @@ test('Cloudflare runtime preserves the public site and owner dashboard', { timeo
       assert.equal((await request(`/api/admin/promotions/${promo.data.id}`, { method: 'PUT', body: { active: false } })).status, 200);
       assert.equal((await request(`/api/admin/promotions/${promo.data.id}`, { method: 'DELETE' })).status, 200);
     });
+    await t.test('Studio pages and pictures are kept in the owner account', async () => {
+      assert.equal((await request('/api/admin/studio', { auth: false })).status, 401);
+      assert.equal((await request('/api/admin/studio/docs/sheet', { method: 'PUT', auth: false, body: { body: '{}' } })).status, 401);
+      const body = JSON.stringify({ look: { accent: 'brass' }, heritage: null, note: 'kept' });
+      const put = await request('/api/admin/studio/docs/sheet', { method: 'PUT', body: { kind: 'sheet', name: 'Menu sheet', body } });
+      assert.equal(put.status, 200);
+      assert.equal(put.data.doc.bytes, body.length);
+      const list = await request('/api/admin/studio');
+      assert.equal(list.status, 200);
+      assert.equal(list.data.docs.length, 1);
+      assert.equal(list.data.docs[0].body, body);
+      assert.equal(list.data.docs[0].kind, 'sheet');
+      assert.equal((await request('/api/admin/studio/docs/sheet')).data.doc.body, body);
+      // Saving the same page again replaces it instead of piling up copies.
+      assert.equal((await request('/api/admin/studio/docs/sheet', { method: 'PUT', body: { kind: 'sheet', name: 'Menu sheet', body: body + ' ' } })).status, 200);
+      assert.equal((await request('/api/admin/studio')).data.docs.length, 1);
+      // Pictures go up under the id the browser uses.
+      const src = 'data:image/png;base64,' + png(2, 2, true).toString('base64');
+      assert.equal((await request('/api/admin/studio/files/pic-1', { method: 'PUT', body: { name: 'Cover', body: src } })).status, 200);
+      assert.equal((await request('/api/admin/studio')).data.files.length, 1);
+      assert.equal((await request('/api/admin/studio/files/pic-1')).data.file.body, src);
+      // A page over the record limit is refused rather than half saved.
+      assert.equal((await request('/api/admin/studio/docs/too-big', { method: 'PUT', body: { body: 'x'.repeat(1_500_000) } })).status, 413);
+      assert.equal((await request('/api/admin/studio/docs/too-big')).status, 404);
+      assert.equal((await request('/api/admin/studio/files/pic-1', { method: 'DELETE' })).status, 200);
+      assert.equal((await request('/api/admin/studio/files/pic-1')).status, 404);
+    });
     await t.test('Password changes reject the wrong current password and allow a new login', async () => {
       assert.equal((await request('/api/admin/password', { method: 'POST', body: { current: 'incorrect-current', next: changedPassword } })).status, 400);
       assert.equal((await request('/api/admin/password', { method: 'POST', body: { current: password, next: changedPassword } })).status, 200);
@@ -326,6 +353,7 @@ test('Cloudflare runtime preserves the public site and owner dashboard', { timeo
       await start();
       assert.equal((await request('/api/site')).data.business.address_en, 'Persistence test address');
       assert.equal((await request('/api/admin/me')).status, 200);
+      assert.equal((await request('/api/admin/studio/docs/sheet')).data.doc.bytes > 0, true);
       const image = await fetch(base + persistentImage.url);
       assert.equal(image.status, 200);
       assert.deepEqual(Buffer.from(await image.arrayBuffer()), persistentImage.data);

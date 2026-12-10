@@ -436,6 +436,82 @@ export function register(add) {
     return { settings: allSettings() };
   }));
 
+  // ---------- studio pages kept in the account ----------
+  /* The sheet and the heritage studio work from browser storage so a reload or
+     a closed tab never loses a page. These routes copy the same pages into the
+     owner's account, so clearing the browser, a broken laptop or another device
+     can bring the work back. They are only ever read and written by the owner. */
+  const STUDIO_SLOT = /^[a-z0-9:_-]{1,60}$/i;
+  const STUDIO_FILE = /^[a-z0-9_-]{1,80}$/i;
+  const STUDIO_BODY = 1_400_000; // one row stays well inside the database row limit
+  const slotParam = (p) => {
+    const slot = String(p.slot || '').trim();
+    if (!STUDIO_SLOT.test(slot)) throw new HttpError(404, 'not_found', 'Not found.');
+    return slot;
+  };
+  const fileParam = (p) => {
+    const id = String(p.id || '').trim();
+    if (!STUDIO_FILE.test(id)) throw new HttpError(404, 'not_found', 'Not found.');
+    return id;
+  };
+  const studioBody = (v, field = 'body') => {
+    if (typeof v !== 'string') throw bad400(field, 'invalid', 'A saved page must be text.');
+    if (v.length > STUDIO_BODY) throw new HttpError(413, 'too_large', 'This page is too large to keep in the account.');
+    return v;
+  };
+
+  add('GET', '/api/admin/studio', admin(() => ({
+    docs: all('SELECT slot, kind, name, body, bytes, updated_at FROM studio_docs ORDER BY updated_at DESC'),
+    files: all('SELECT id, name, bytes, updated_at FROM studio_files ORDER BY updated_at DESC'),
+  })));
+  add('GET', '/api/admin/studio/docs/:slot', admin(({ params }) => {
+    const slot = slotParam(params);
+    const doc = one('SELECT slot, kind, name, body, bytes, updated_at FROM studio_docs WHERE slot=?', slot);
+    if (!doc) throw new HttpError(404, 'not_found', 'Nothing is kept under that name.');
+    return { doc };
+  }));
+  add('PUT', '/api/admin/studio/docs/:slot', admin(async ({ req, params }) => {
+    const slot = slotParam(params);
+    const body = await readJson(req, STUDIO_BODY + 120_000);
+    const text = studioBody(body.body);
+    const kind = vStr(body.kind, 'kind', { max: 30 });
+    const name = vStr(body.name, 'name', { max: 120 });
+    const now = Date.now();
+    run(`INSERT INTO studio_docs (slot, kind, name, body, bytes, updated_at) VALUES (?,?,?,?,?,?)
+         ON CONFLICT(slot) DO UPDATE SET kind=excluded.kind, name=excluded.name, body=excluded.body,
+           bytes=excluded.bytes, updated_at=excluded.updated_at`,
+      slot, kind, name, text, text.length, now);
+    return { doc: { slot, kind, name, bytes: text.length, updated_at: now } };
+  }));
+  add('DELETE', '/api/admin/studio/docs/:slot', admin(({ params }) => {
+    const slot = slotParam(params);
+    run('DELETE FROM studio_docs WHERE slot=?', slot);
+    return { ok: true };
+  }));
+  add('GET', '/api/admin/studio/files/:id', admin(({ params }) => {
+    const id = fileParam(params);
+    const file = one('SELECT id, name, body, bytes, updated_at FROM studio_files WHERE id=?', id);
+    if (!file) throw new HttpError(404, 'not_found', 'That picture is not kept in the account.');
+    return { file };
+  }));
+  add('PUT', '/api/admin/studio/files/:id', admin(async ({ req, params }) => {
+    const id = fileParam(params);
+    const body = await readJson(req, STUDIO_BODY + 120_000);
+    const text = studioBody(body.body);
+    const name = vStr(body.name, 'name', { max: 120 });
+    const now = Date.now();
+    run(`INSERT INTO studio_files (id, name, body, bytes, updated_at) VALUES (?,?,?,?,?)
+         ON CONFLICT(id) DO UPDATE SET name=excluded.name, body=excluded.body,
+           bytes=excluded.bytes, updated_at=excluded.updated_at`,
+      id, name, text, text.length, now);
+    return { file: { id, name, bytes: text.length, updated_at: now } };
+  }));
+  add('DELETE', '/api/admin/studio/files/:id', admin(({ params }) => {
+    const id = fileParam(params);
+    run('DELETE FROM studio_files WHERE id=?', id);
+    return { ok: true };
+  }));
+
   // ---------- orders ----------
   add('GET', '/api/admin/orders', admin(() => {
     const orders = all('SELECT * FROM orders ORDER BY id DESC LIMIT 100');

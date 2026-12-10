@@ -199,7 +199,9 @@ function pagesHtml(d) {
 
 function writeTemplates() {
   const list = PRESETS.filter((p) => /^h-/.test(p.id)).map((p) => ({ id: p.id, name: p.name, design: p.heritage, note: p.note, fromConcept: p.fromConcept || null }));
-  try { localStorage.setItem(TKEY, JSON.stringify(list)); } catch (e) { toast("This browser is out of room. Save a file to keep your work."); }
+  const text = JSON.stringify(list);
+  try { localStorage.setItem(TKEY, text); } catch (e) { toast("This browser is out of room. Save a file to keep your work."); }
+  if (window.LMITCloud) window.LMITCloud.keep(TKEY, text);
 }
 
 function addTemplate(name, design, fromConcept = null) {
@@ -1612,8 +1614,39 @@ function wireOnce() {
   window.addEventListener("resize", () => { if (!byId("hsVars").hidden && variations.length) openVariations(); });
 }
 
-function start() {
+/* Pictures kept in the owner's account come back into this browser, so a
+   restored design still shows its photos. */
+async function hydratePictures(cloud) {
+  const all = await uploadsAll().catch(() => []);
+  all.forEach((u) => UPLOADS.set(u.id, u));
+  const online = cloud && cloud.pictures ? cloud.pictures() : [];
+  for (const meta of online) {
+    if (!meta || !meta.id || UPLOADS.has(meta.id)) continue;
+    const kept = await cloud.picture(meta.id).catch(() => null);
+    if (!kept) continue;
+    const upload = { id: meta.id, name: kept.name || meta.name || "Picture", src: kept.body };
+    await uploadPut(upload, false).catch(() => {});
+    UPLOADS.set(upload.id, upload);
+  }
+}
+
+async function start() {
   if (!byId("hsConcepts")) return;
+  /* The account copy is read first, so a browser with nothing stored still
+     opens on the last page that was saved. */
+  const cloud = window.LMITCloud || null;
+  if (cloud) {
+    try {
+      await cloud.ready;
+    } catch (e) {
+      /* the browser copy is enough */
+    }
+    /* Heritage designs that only existed online join the ready made list. */
+    if (window.LMITHeritagePresets) {
+      window.LMITHeritagePresets();
+      if (typeof renderPresets === "function") renderPresets();
+    }
+  }
   adoptSaved();
   buildOverlay();
   markSheetFolds();
@@ -1624,9 +1657,9 @@ function start() {
     syncUI();
     history.last = snapshot();
   }
-  uploadsAll()
-    .then((all) => { all.forEach((u) => UPLOADS.set(u.id, u)); if (byId("canvas").children.length) renderCanvas(); else renderPanels(true); })
-    .catch(() => renderPanels(true));
+  hydratePictures(cloud)
+    .catch(() => {})
+    .then(() => { if (byId("canvas").children.length) renderCanvas(); else renderPanels(true); });
 }
 
 start();

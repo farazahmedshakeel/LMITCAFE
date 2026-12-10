@@ -1,9 +1,12 @@
 /* Heritage designs join the sheet's ready made designs. This runs after
    data.js and before app.js, so a heritage design the owner chose last time
    is still recognised when the sheet restores its saved work. It only adds
-   entries; the existing presets are left exactly as they are. */
+   entries; the existing presets are left exactly as they are.
 
-(() => {
+   It also runs again once the account copy has been read, so heritage designs
+   that were only kept online appear without a reload. */
+
+window.LMITHeritagePresets = () => {
   const KEY = "lmit-sheet-heritage-v1";
   let saved = [];
   try {
@@ -18,5 +21,9 @@
   });
   /* The working heritage design. It is not listed with the ready made
      designs; it lives in the Heritage designs section of the panel. */
-  PRESETS.push({ id: "heritage", name: "Heritage studio", note: "Heritage, two A4 pages", look: {}, heritage: null, studio: true });
-})();
+  if (!PRESETS.some((p) => p.id === "heritage")) {
+    PRESETS.push({ id: "heritage", name: "Heritage studio", note: "Heritage, two A4 pages", look: {}, heritage: null, studio: true });
+  }
+};
+
+window.LMITHeritagePresets();
