@@ -1205,6 +1205,19 @@ function currentLook() {
   /* The V60 and espresso notes and the heritage touches are part of the look:
      a saved template brings its own header box and page drawings back. */
   look.heritageTouch = state.heritageTouch ? JSON.parse(JSON.stringify(state.heritageTouch)) : null;
+  /* Beverages and desserts can be designed apart, so a saved template keeps
+     both sections. Otherwise applying it would restore only the tab that was
+     open when it was saved. */
+  look.sections = null;
+  if (state.menuFormat === "duo") {
+    look.sections = {};
+    SCOPES.slice(1).forEach((kind) => {
+      const design = kind === activeScope()
+        ? Object.fromEntries(PROFILE_KEYS.map((key) => [key, state[key]]))
+        : (profiles[kind] && profiles[kind].design) || null;
+      if (design) look.sections[kind] = JSON.parse(JSON.stringify(design));
+    });
+  }
   return look;
 }
 
@@ -1223,6 +1236,18 @@ function applySavedLook(look, name = null) {
   if (!Object.hasOwn(PAPER, state.paper)) state.paper = "a4";
   for (const key of ["qrUrl", "qrCapEn", "qrCapAr"]) {
     if (typeof look.qrText?.[key] === "string") BRAND[key] = look.qrText[key];
+  }
+  /* Put each section's design back as well, so both pages of a two page menu
+     come back with one click. */
+  if (look.sections && typeof look.sections === "object" && state.menuFormat === "duo") {
+    SCOPES.slice(1).forEach((kind) => {
+      const design = look.sections[kind];
+      if (!design || typeof design !== "object") return;
+      const profile = profiles[kind] || {};
+      profiles[kind] = { ...profile, design: { ...(profile.design || {}), ...design } };
+    });
+    const own = profiles[activeScope()];
+    if (own && own.design) Object.assign(state, own.design);
   }
 }
 function renderMine() {
