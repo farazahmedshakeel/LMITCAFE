@@ -1198,9 +1198,13 @@ function currentLook() {
   const keys = [...Object.keys(BASE_LOOK), "preset", "paper", "lang", "numbers", "hotMode",
     "duoOrientation", "sectionColumns", "dessertLayout", "dessertFraming", "dessertQuality",
     "dessertBalance", "dessertFit", "beveragePhotos", "contHead", "duoDescriptions", "itemDescriptions",
-    "qr", "qrLook", "qrLogo", "qrSize", "qrColor", "qrCap", "qrPos"];
+    "qr", "qrLook", "qrLogo", "qrSize", "qrColor", "qrCap", "qrPos",
+    "v60", "espresso", "brewStyle", "brewIcons"];
   const look = Object.fromEntries(keys.map((key) => [key, state[key]]));
   look.qrText = Object.fromEntries(["qrUrl", "qrCapEn", "qrCapAr"].map((key) => [key, BRAND[key]]));
+  /* The V60 and espresso notes and the heritage touches are part of the look:
+     a saved template brings its own header box and page drawings back. */
+  look.heritageTouch = state.heritageTouch ? JSON.parse(JSON.stringify(state.heritageTouch)) : null;
   return look;
 }
 
@@ -1215,6 +1219,7 @@ function applySavedLook(look, name = null) {
   state.preset = preset;
   state.templateName = name;
   state.approved = false;
+  state.heritageTouch = look.heritageTouch ? JSON.parse(JSON.stringify(look.heritageTouch)) : null;
   if (!Object.hasOwn(PAPER, state.paper)) state.paper = "a4";
   for (const key of ["qrUrl", "qrCapEn", "qrCapAr"]) {
     if (typeof look.qrText?.[key] === "string") BRAND[key] = look.qrText[key];
