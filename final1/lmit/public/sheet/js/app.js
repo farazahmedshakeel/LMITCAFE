@@ -1000,7 +1000,7 @@ function applyProfile(profile) {
   Object.keys(BRAND).forEach((key) => delete BRAND[key]);
   Object.assign(BRAND, ORIGINAL_BRAND, profile?.brand);
   Object.assign(SOCIAL, ORIGINAL_SOCIAL, profile?.social);
-  if (!BRAND.qrUrl || BRAND.qrUrl === "https://l.lmitcafe.workers.dev/") BRAND.qrUrl = "https://maps.app.goo.gl/Wo3iYXSmp9XaVnyAA";
+  if (!BRAND.qrUrl || BRAND.qrUrl === "https://l.obiz.workers.dev/") BRAND.qrUrl = "https://maps.app.goo.gl/Wo3iYXSmp9XaVnyAA";
 }
 
 function seedProfiles(legacy, legacyFormat) {
